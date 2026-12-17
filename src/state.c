@@ -267,6 +267,36 @@ file_path_exists(const char* path, const void* handle)
                                                      : LILV_PATH_IS_FREE;
 }
 
+// A path returned to a plug-in is the plug-in's to free: with free_path, or
+// with free() by a plug-in older than state:freePath, which then binds to the
+// C library. A host can serve its own allocations from another allocator
+// (score keeps one local to its executable), so these strings come from the
+// C library's.
+#if defined(__GLIBC__)
+extern void* __libc_malloc(size_t);
+#  define LILV_PLUGIN_MALLOC(n) __libc_malloc(n)
+#elif defined(__APPLE__)
+#  include <malloc/malloc.h>
+#  define LILV_PLUGIN_MALLOC(n) malloc_zone_malloc(malloc_default_zone(), n)
+#endif
+
+static char*
+plugin_string(char* str)
+{
+#ifdef LILV_PLUGIN_MALLOC
+  if (str) {
+    const size_t size = strlen(str) + 1U;
+    char* const  copy = (char*)LILV_PLUGIN_MALLOC(size);
+    if (copy) {
+      memcpy(copy, str, size);
+    }
+    free(str);
+    return copy;
+  }
+#endif
+  return str;
+}
+
 static LilvPathStatus
 state_path_exists(const char* path, const void* handle)
 {
@@ -279,7 +309,7 @@ make_path(LV2_State_Make_Path_Handle handle, const char* path)
 {
   const LilvState* state = (const LilvState*)handle;
   return !zix_create_directories(NULL, state->dir)
-           ? zix_path_join(NULL, state->dir, path)
+           ? plugin_string(zix_path_join(NULL, state->dir, path))
            : NULL;
 }
 
@@ -330,14 +360,14 @@ abstract_path(LV2_State_Map_Path_Handle handle, const char* abs_path)
   ZixTreeIter*  iter = NULL;
 
   if (abs_path[0] == '\0') {
-    return lilv_strdup(abs_path);
+    return plugin_string(lilv_strdup(abs_path));
   }
 
   if (!zix_tree_find(state->abs2rel, &key, &iter)) {
     // Already mapped path in a previous call
     const PathMap* pm = (const PathMap*)zix_tree_get(iter);
     zix_free(NULL, real_path);
-    return lilv_strdup(pm->rel);
+    return plugin_string(lilv_strdup(pm->rel));
   }
 
   if (path_is_child(real_path, state->dir)) {
@@ -388,7 +418,7 @@ abstract_path(LV2_State_Map_Path_Handle handle, const char* abs_path)
   zix_tree_insert(state->abs2rel, pm, NULL);
   zix_tree_insert(state->rel2abs, pm, NULL);
 
-  return path;
+  return plugin_string(path);
 }
 
 static char*
@@ -407,7 +437,7 @@ absolute_path(LV2_State_Map_Path_Handle handle, const char* state_path)
     path = lilv_strdup(resolve_path(state, state_path));
   }
 
-  return path;
+  return plugin_string(path);
 }
 
 // Return a new features array with built-in features added to `features`
