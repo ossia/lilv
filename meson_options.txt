@@ -25,6 +25,9 @@ option('lint', type: 'boolean', value: false,
 option('singlehtml', type: 'feature',
        description: 'Build single-page HTML documentation')
 
+option('system_allocator', type: 'boolean', value: false,
+       description: 'Allocate the paths given to plug-ins with the C library\'s own allocator, for hosts with a private malloc()')
+
 option('tests', type: 'feature',
        description: 'Build tests')
 
