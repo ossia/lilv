@@ -274,6 +274,7 @@ sources = files(
   'src/query.c',
   'src/scalepoint.c',
   'src/state.c',
+  'src/state_path_alloc.c',
   'src/string_util.c',
   'src/syntax_skimmer.c',
   'src/sys_util.c',
@@ -301,6 +302,9 @@ endif
 
 # Set arguments for building library internals
 lib_c_args = c_suppressions + extra_c_args + ['-DLILV_INTERNAL']
+if get_option('system_allocator')
+  lib_c_args += ['-DLILV_SYSTEM_ALLOCATOR=1']
+endif
 if not get_option('dynmanifest').disabled()
   lib_c_args += ['-DLILV_DYN_MANIFEST']
 endif

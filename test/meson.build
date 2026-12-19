@@ -94,6 +94,31 @@ foreach unit : unit_tests
   )
 endforeach
 
+# Which allocator the paths given to plug-ins come from (glibc only, since the
+# test replaces malloc() and calls glibc's own, and not under a sanitizer,
+# which replaces malloc() itself)
+if (
+  cc.get_define('__GLIBC__', prefix: '#include <stdlib.h>') != ''
+  and get_option('b_sanitize') == 'none'
+)
+  test(
+    'state_path_alloc',
+    executable(
+      'test_state_path_alloc',
+      files('lilv_test_utils.c', 'test_state_path_alloc.c'),
+      c_args: define_args + test_args + c_suppressions + [
+        '-DLILV_TEST_SYSTEM_ALLOCATOR=@0@'.format(
+          get_option('system_allocator') ? 1 : 0,
+        ),
+      ],
+      dependencies: [lv2_dep, lilv_dep],
+      export_dynamic: true,
+      implicit_include_directories: false,
+    ),
+    suite: 'unit',
+  )
+endif
+
 ########
 # Lint #
 ########
