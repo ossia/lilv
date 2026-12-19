@@ -7,6 +7,7 @@
 #include "node_hash.h"
 #include "node_skimmer.h"
 #include "query.h"
+#include "state_path_alloc.h"
 #include "string_util.h"
 #include "sys_util.h"
 #include "type_skimmer.h"
@@ -267,26 +268,15 @@ file_path_exists(const char* path, const void* handle)
                                                      : LILV_PATH_IS_FREE;
 }
 
-// A path returned to a plug-in is the plug-in's to free: with free_path, or
-// with free() by a plug-in older than state:freePath, which then binds to the
-// C library. A host can serve its own allocations from another allocator
-// (score keeps one local to its executable), so these strings come from the
-// C library's.
-#if defined(__GLIBC__)
-extern void* __libc_malloc(size_t);
-#  define LILV_PLUGIN_MALLOC(n) __libc_malloc(n)
-#elif defined(__APPLE__)
-#  include <malloc/malloc.h>
-#  define LILV_PLUGIN_MALLOC(n) malloc_zone_malloc(malloc_default_zone(), n)
-#endif
-
+// A path returned to a plug-in is the plug-in's to free, with free_path() or,
+// if it predates state:freePath, with free(): see state_path_alloc.h
 static char*
 plugin_string(char* str)
 {
-#ifdef LILV_PLUGIN_MALLOC
+#if defined(LILV_SYSTEM_ALLOCATOR) && LILV_SYSTEM_ALLOCATOR
   if (str) {
     const size_t size = strlen(str) + 1U;
-    char* const  copy = (char*)LILV_PLUGIN_MALLOC(size);
+    char* const  copy = (char*)lilv_state_path_malloc(size);
     if (copy) {
       memcpy(copy, str, size);
     }
@@ -523,7 +513,7 @@ free_path(LV2_State_Free_Path_Handle handle, char* path)
 {
   (void)handle;
 
-  lilv_free(path);
+  lilv_state_path_free(path);
 }
 
 LilvState*
